@@ -39,8 +39,16 @@ def main():
 
 if __name__ == "__main__":
     main()
+    import numpy as np
 
-#if you want to look inside the files
+    a = np.load("transforms/labels/001_annotation_lower_left.npy")
+    print(a.shape)                              # about (483, 648)
+    print(a.dtype)                              # uint8
+    print(np.unique(a, return_counts=True))     # which classes exist and how many pixels of each
+    print(a[:5, :10])                           # top-left corner of the grid
+
+#if you want to look inside the files:
+#NOTE change image to whatever one you want in code below
 """
 import numpy as np
 
