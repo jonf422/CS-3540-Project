@@ -1,80 +1,52 @@
-#take the annotation images classify them green as a 1, the red as a 2, and the black as a 0.
+#take the annotation images classify them green as a 1, then red as a 2, and then black as a 0.
 from PIL import Image
 import numpy as np
 import os
 
-PREPROCESSED_ANNOTATION_PATH = "data/annotations"
-POSTPROCESSED_ANNOTATION_PATH = "data/postprocessed_annotations"
+SRC = "transforms/annotations"
+DST = "transforms/labels"
 
+SOIL, WEED, CROP = 0, 1, 2
 
-def process_annotations(start=1, end=61, delete_old_annotations=True):
+COLOR_TO_CLASS = {
+    (255, 0, 0): WEED, # red
+    (0, 255, 0): CROP, # green
+}
 
-    # deletes old annotations
-    if delete_old_annotations:
+#returns a 2 dimensional list of 0, 1, or 2 for every pixel in an image.
+def png_to_labels(path):
+    arr = np.array(Image.open(path).convert("RGB")) # shape (h, w, 3)
+    labels = np.full(arr.shape[:2], SOIL, dtype=np.uint8) # (h, w), starts as soil
+    known = np.zeros(arr.shape[:2], dtype=bool)
+    #known = known OR (arr == [0, 0, 0]).all(axis=2) 
+    known |= (arr == [0, 0, 0]).all(axis=2) # black counts as soil
+    for color, cls in COLOR_TO_CLASS.items():
+        m = (arr == color).all(axis=2)
+        labels[m] = cls
+        known |= m
+    if not known.all():
+        print(f"WARNING {os.path.basename(path)}: {(~known).sum()} pixels with unexpected colors")
+    return labels
 
-        for file_name in os.listdir(POSTPROCESSED_ANNOTATION_PATH):
-
-            path = os.path.join(POSTPROCESSED_ANNOTATION_PATH, file_name)
-            if os.path.isfile(path) or os.path.islink(path):
-
-                os.remove(path)
-
-    # loop through all files in directory
-    for file_index in range(start, end):
-
-        img, file_name = load_png(file_index)
-
-        x, y = img.size
-        pxls = img.load()
-
-        annotations = annotate(pxls, x, y)
-
-        path = os.path.join(POSTPROCESSED_ANNOTATION_PATH, file_name)
-        np.save(path, annotations)
-
-
-
-def load_png(file_index):
-
-    # get file number
-    if file_index < 10:
-
-        file_number = "00" + str(file_index)
-
-    elif file_index > 9 and file_index < 100:
-
-        file_number = "0" + str(file_index)
-
-    else:
-
-        file_number = file_index
-
-    # load png
-    file_name = file_number + "_annotation.png"
-    path = os.path.join(PREPROCESSED_ANNOTATION_PATH, file_name)
-    img = Image.open(path).convert("RGBA")
-
-    return img, file_name
-
-def annotate(pxls, x_len=1296, y_len=966):
-
-    annotations = np.zeros((x_len, y_len), dtype=int) # store data here
-
-    # process the pixels
-    for y in range(y_len):
-
-        for x in range(x_len):
-
-            if pxls[x,y] == (255, 0, 0, 255): # red
-
-                annotations[x][y] = 2
-
-            elif pxls[x,y] == (0, 255, 0, 255): # green
-
-                annotations[x][y] = 1
-
-    return annotations
+def main():
+    os.makedirs(DST, exist_ok=True)
+    for file_name in sorted(os.listdir(SRC)):
+        if not file_name.endswith(".png"):
+            continue
+        labels = png_to_labels(os.path.join(SRC, file_name))
+        stem = os.path.splitext(file_name)[0]              # strips ".png"
+        np.save(os.path.join(DST, stem + ".npy"), labels)  # e.g. 001_annotation_upper_left.npy
 
 if __name__ == "__main__":
+    main()
 
-    process_annotations()
+#if you want to look inside the files
+"""
+import numpy as np
+
+a = np.load("transforms/labels/001_annotation_upper_left.npy")
+print(a.shape)                              # about (483, 648)
+print(a.dtype)                              # uint8
+print(np.unique(a, return_counts=True))     # which classes exist and how many pixels of each
+print(a[:5, :10])                           # top-left corner of the grid
+"""
