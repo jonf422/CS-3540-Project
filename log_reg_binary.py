@@ -13,10 +13,8 @@ from PIL import Image
 from pixel_annotations import png_to_labels
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-LABELS_DIR = os.path.join(BASE_DIR, "transforms", "labels")
-IMAGES_DIR = os.path.join(BASE_DIR, "transforms", "images")
-ORIG_ANNOTATIONS_DIR = os.path.join(BASE_DIR, "data", "annotations")
-ORIG_IMAGES_DIR = os.path.join(BASE_DIR, "data", "images")
+ANNOTATIONS_DIR = os.path.join(BASE_DIR, "data", "annotations")
+IMAGES_DIR = os.path.join(BASE_DIR, "data", "images")
 
 #################### LOADING AND SPLITTING DATA ##################################
 #a column of n copies of value stored as category codes instead of n python strings.
@@ -26,15 +24,13 @@ def repeat_category(value, categories, n):
     return pd.Categorical.from_codes(codes, categories=categories)
 
 #builds a dataframe with one row per pixel from a label grid and its matching image.
-def pixels_to_frame(labels, img_path, image_id, quadrant, source, categories):
+def pixels_to_frame(labels, img_path, image_id, categories):
     rgb = np.array(Image.open(img_path).convert("RGB"))   # shape (h, w, 3), uint8
     h, w = labels.shape
     n = h * w
     rows, cols = np.indices((h, w), dtype=np.uint16)
     return pd.DataFrame({
-        "image_id": repeat_category(image_id, categories["image_id"], n),
-        "source": repeat_category(source, categories["source"], n),
-        "quadrant": repeat_category(quadrant, categories["quadrant"], n),
+        "image_id": repeat_category(image_id, categories, n),
         "row": rows.ravel(),
         "col": cols.ravel(),
         "r": rgb[:,:,0].ravel(),
@@ -43,38 +39,22 @@ def pixels_to_frame(labels, img_path, image_id, quadrant, source, categories):
         "label": labels.ravel().astype(np.uint8),
     })
 
-#builds one dataframe row per pixel: image id, source, quadrant, row, col, rgb, and class (0 soil, 1 weed, 2 crop).
-#source is "transform" for the quadrant tiles and "original" for the full images (quadrant = "full").
-def load_labels(labels_dir=LABELS_DIR, images_dir=IMAGES_DIR,
-                orig_annotations_dir=ORIG_ANNOTATIONS_DIR, orig_images_dir=ORIG_IMAGES_DIR,
-                include_original=True):
-    #collect every file first so the category lists are known before any frame is built
-    jobs = []   # (load_fn, label_path, img_path, image_id, quadrant, source)
-    for file_name in sorted(os.listdir(labels_dir)):
-        if not file_name.endswith(".npy"):
+#builds one dataframe row per pixel of the full size images: image id, row, col, rgb, and class (0 soil, 1 weed, 2 crop).
+#the quadrant tiles in transforms/ are exact crops of these, so they aren't loaded here (they're kept for
+#later bounding box / segmentation work).
+def load_labels(annotations_dir=ANNOTATIONS_DIR, images_dir=IMAGES_DIR):
+    #collect every file first so the image id categories are known before any frame is built
+    jobs = []   # (label_path, img_path, image_id)
+    for file_name in sorted(os.listdir(annotations_dir)):
+        if not file_name.endswith(".png"):
             continue
-        stem = os.path.splitext(file_name)[0]                  # e.g. 001_annotation_upper_left
-        image_id, _, quadrant = stem.split("_", 2)             # "001", "annotation", "upper_left"
-        img_path = os.path.join(images_dir, f"{image_id}_image_{quadrant}.png")
-        jobs.append((np.load, os.path.join(labels_dir, file_name), img_path,
-                     image_id, quadrant, "transform"))
+        image_id = file_name.split("_")[0]                     # "001"
+        img_path = os.path.join(images_dir, f"{image_id}_image.png")
+        jobs.append((os.path.join(annotations_dir, file_name), img_path, image_id))
 
-    if include_original:
-        for file_name in sorted(os.listdir(orig_annotations_dir)):
-            if not file_name.endswith(".png"):
-                continue
-            image_id = file_name.split("_")[0]                 # "001"
-            img_path = os.path.join(orig_images_dir, f"{image_id}_image.png")
-            jobs.append((png_to_labels, os.path.join(orig_annotations_dir, file_name), img_path,
-                         image_id, "full", "original"))
-
-    categories = {
-        "image_id": sorted({j[3] for j in jobs}),
-        "quadrant": sorted({j[4] for j in jobs}),
-        "source": sorted({j[5] for j in jobs}),
-    }
-    frames = [pixels_to_frame(load_fn(label_path), img_path, image_id, quadrant, source, categories)
-              for load_fn, label_path, img_path, image_id, quadrant, source in jobs]
+    categories = sorted({j[2] for j in jobs})
+    frames = [pixels_to_frame(png_to_labels(label_path), img_path, image_id, categories)
+              for label_path, img_path, image_id in jobs]
     return pd.concat(frames, ignore_index=True)
 
 #reads the image ids for a split ("train", "val", "test") written by split_data.py
@@ -82,8 +62,8 @@ def load_ids(split):
     with open(os.path.join(BASE_DIR, f"{split}.txt")) as f:
         return [line.strip() for line in f if line.strip()]
 
-#tags every row with its split. splitting by image_id keeps an original and all of its
-#quadrants in the same split, so no pixel shows up in both training and testing.
+#tags every row with its split. splitting by image_id keeps every pixel of an image
+#in the same split, so pixels from one photo never show up in both training and testing.
 def add_split(df):
     id_to_split = {i: s for s in ["train", "val", "test"] for i in load_ids(s)}
     df["split"] = df["image_id"].astype(str).map(id_to_split).astype("category")
@@ -112,12 +92,11 @@ FEATURES = ["r", "g", "b"]
 CLASSES = [0, 1]
 CLASS_NAMES = ["soil", "plant"]
 
-#pulls the rgb features and labels for one split. only uses the "original" rows since the
-#quadrant tiles are exact crops of the originals (using both would count every pixel twice).
+#pulls the rgb features and labels for one split.
 #n samples pixels at random so training on millions of pixels stays fast.
 #labels are collapsed to binary: 0 soil, 1 plant (weed + crop).
 def get_xy(df, split, n=None, random_state=0):
-    part = df[(df["split"] == split) & (df["source"] == "original")]
+    part = df[df["split"] == split]
     if n is not None and n < len(part):
         part = part.sample(n=n, random_state=random_state)
     y = (part["label"].to_numpy() > 0).astype(np.uint8)
@@ -197,10 +176,10 @@ if __name__ == "__main__":
     data = add_split(load_labels())
     print(data.shape)
     print(data["label"].value_counts())
-    print(data.groupby(["split", "source"], observed=True).size())
+    print(data.groupby("split", observed=True).size())
     #plot_rgb_sample(data)
     
-    X_train, y_train = get_xy(data, "train", n=500_000)
+    X_train, y_train = get_xy(data, "train", n=2_000_000)
     X_val,   y_val   = get_xy(data, "val")
     X_test,  y_test  = get_xy(data, "test")
     print("train:", X_train.shape, "val:", X_val.shape, "test:", X_test.shape)
