@@ -68,3 +68,12 @@ def extract_split(split, patch, per_image, balanced):
         "image_id": np.array(ids), "row":np.array(rows), "col":np.array(cols),
     }
 
+#writes splits patch data to a file so we only have to extract once
+def save_split(split, data):
+    os.makedirs(OUT_DIR, exist_ok=True)
+    np.savez_compressed(os.path.join(OUT_DIR, f"{split}.npz"), **data)
+
+#returns X, y, and the positions.
+def load_patches(split):
+    d = np.load(os.path.join(OUT_DIR, f"{split}.npz"))
+    return d["X"], d["y"], d["image_id"], d["row"], d["col"]
