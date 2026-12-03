@@ -77,3 +77,21 @@ def save_split(split, data):
 def load_patches(split):
     d = np.load(os.path.join(OUT_DIR, f"{split}.npz"))
     return d["X"], d["y"], d["image_id"], d["row"], d["col"]
+
+#Grid of real patches to sanity check labels
+#top row weed, bottom row crop
+def save_preview(data, n=8):
+    rng= np.random.default_rng(SEED)
+    fig, ax = plt.subplots(2, n, figsize=(2 * n, 4.4))
+    for row, (cls, name) in enumerate([(0,"weed"), (1, "crop")]):
+        idx = np.flatnonzero(data["y"] == cls)
+        idx = rng.choice(idx, min(n, len(idx)), replace=False)
+        for col in range(n):
+            ax[row, col].axis("off")
+            if col < len(idx):
+                ax[row, col].imshow(data["x"][idx[col]])
+                ax[row, col].set_title(f"{name} (img {data['image_id'][idx[col]]})",fontsize = 8)
+    plt.tight_layout()
+    out = os.path.join(OUT_DIR, "preview.png")
+    plt.savefig(out, dpi=120)
+    print(f"Saved {out} <- LOOK AT THIS: do the 'crop' patches look like carrots?")
