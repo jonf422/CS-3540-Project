@@ -89,7 +89,7 @@ def save_preview(data, n=8):
         for col in range(n):
             ax[row, col].axis("off")
             if col < len(idx):
-                ax[row, col].imshow(data["x"][idx[col]])
+                ax[row, col].imshow(data["X"][idx[col]])
                 ax[row, col].set_title(f"{name} (img {data['image_id'][idx[col]]})",fontsize = 8)
     plt.tight_layout()
     out = os.path.join(OUT_DIR, "preview.png")
@@ -114,7 +114,7 @@ def main():
         save_split(split, data)
         n_crop = int(data["y"].sum())
         print(f"{split:5s}: {len(data['y']):6d} patches "
-              f"(weed {len(data['y']) - n_crop}, crop {n_crop})" 
+              f"(weed {len(data['y']) - n_crop}, crop {n_crop}) " 
               f"from {len(set(data['image_id'].tolist()))} images")
         if split == "train":
             save_preview(data)
