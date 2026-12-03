@@ -31,3 +31,17 @@ SEED = 42
 def load_ids(split):
     with open(os.path.join(ROOT, f"{split}.txt")) as f:
         return [line.strip() for line in f if line.strip()]
+
+#chooses which plant pixels will become patch centers
+#returns an array of (row, col) pairs
+def pick_positions(labels, per_image, balanced, rng):
+    if balanced:
+        k = per_image // 2
+        weed = np.argwhere(labels == WEED_LABEL)
+        crop = np.argwhere(labels == CROP_LABEL)
+        weed = weed[rng.choice(len(weed), min(k,len(weed)), replace = False)]
+        crop = crop[rng.choice(len(crop), min(k, len(crop)), replace = False)]
+        return np.concatenate([weed, crop])
+    plant = np.argwhere(labels > 0)
+    return plant[rng.choice(len(plant), min(per_image, len(plant)), replace = False)]
+
