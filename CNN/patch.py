@@ -95,3 +95,30 @@ def save_preview(data, n=8):
     out = os.path.join(OUT_DIR, "preview.png")
     plt.savefig(out, dpi=120)
     print(f"Saved {out} <- LOOK AT THIS: do the 'crop' patches look like carrots?")
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--patch", type = int, default = 32, help = "patch size in pixels")
+    parser.add_argument("--train-per-image", type = int, default = 500)
+    parser.add_argument("--eval-per-image", type = int, default = 1000)
+    args = parser.parse_args()
+
+    #train: class-balanced so the CNN sees plenty of carrots
+    # val/ test: natural class mix, so scores reflect the real data.
+    settings = {"train": (args.train_per_image, True),
+                "val": (args.eval_per_image, False),
+                "test":(args.eval_per_image, False)}
+    
+    for split, (per_image, balanced) in settings.items():
+        data = extract_split(split, args.patch, per_image, balanced)
+        save_split(split, data)
+        n_crop = int(data["y"].sum())
+        print(f"{split:5s}: {len(data['y']):6d} patches "
+              f"(weed {len(data['y']) - n_crop}, crop {n_crop})" 
+              f"from {len(set(data['image_id'].tolist()))} images")
+        if split == "train":
+            save_preview(data)
+
+
+if __name__ == "__main__":
+    main()
