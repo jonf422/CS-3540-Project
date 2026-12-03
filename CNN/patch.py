@@ -45,3 +45,26 @@ def pick_positions(labels, per_image, balanced, rng):
     plant = np.argwhere(labels > 0)
     return plant[rng.choice(len(plant), min(per_image, len(plant)), replace = False)]
 
+#turns one splits images into arrays of patches and labels
+def extract_split(split, patch, per_image, balanced):
+    rng = np.random.default_rng(SEED)
+    half = patch // 2
+    X, y , ids, rows, cols = [], [], [], [], []
+    
+    for id_ in load_ids(split):
+        img = np.array(Image.open(os.path.join(DATA_DIR, "images", f"{id_}_image.png")).convert("RGB"))
+        labels = png_to_labels(os.path.join(DATA_DIR, "annotations",f"{id_}_annotation.png"))
+        #pad so patches centered near the border dont fall off the image
+        padded = np.pad(img, ((half, half), (half, half), (0,0)), mode = "reflect")
+
+        for r, c in pick_positions(labels, per_image, balanced, rng):
+            X.append(padded[r:r + patch, c:c + patch])
+            y.append(0 if labels[r,c] == WEED_LABEL else 1)
+            ids.append(int(id_)); rows.append(int(r)); cols.append(int(c))
+    
+    return {
+        "X": np.stack(X).astype(np.uint8),
+        "y": np.array(y, dtype=np.int64),
+        "image_id": np.array(ids), "row":np.array(rows), "col":np.array(cols),
+    }
+
