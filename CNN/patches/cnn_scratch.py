@@ -65,3 +65,18 @@ def build_model(patch):
     model.compile(optimer = keras.optimizers.Adam(1e-3),
                   loss = "binary_crossentropy", metrics = ["accuracy"])
     return model
+
+#prints out results including IoU, mean, and Macro F1
+def report(y_true, y_pred):
+    labels = [0, 1]
+    print("\nConfusion matrix (rows = true, cols = predicted)")
+    print(f"            {CLASS_NAMES[0]:>6} {CLASS_NAMES[1]:>6}")
+    cm = confusion_matrix(y_true, y_pred, labels = labels)
+    for name, row in zip(CLASS_NAMES, cm):
+        print(f" {name:6s}  {row[0]:6d} {row[1]:6d}")
+    print()
+    print(classification_report(y_true, y_pred, labels = labels, target_names=CLASS_NAMES, digits = 4, zero_division = 0))
+    iou = jaccard_score(y_true, y_pred, labels = labels, average = None, zero_division = 0)
+    print("IoU:", ", ".join(f"{n} {v:.4f}" for n, v in zip(CLASS_NAMES, iou)), f"mean {iou.mean():.4f}")
+    print(f"Macro F1: {f1_score(y_true, y_pred, labels = labels, average = 'macro', zero_division = 0):.4f}")
+
