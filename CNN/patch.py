@@ -22,7 +22,7 @@ sys.path.insert(0, ROOT)
 from pixel_annotations import png_to_labels
 
 DATA_DIR = os.path.join(ROOT, "data")
-OUT_DIR = os.path.join(HERE, "patches")
+OUT_DIR = os.path.join(HERE, f"patches_{PATCH}")
 
 WEED_LABEL, CROP_LABEL = 1, 2
 SEED = 42

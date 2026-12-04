@@ -1,3 +1,4 @@
 CNN/patches/*.npz
 __pycache__/
 .DS_Store
+.venv/
