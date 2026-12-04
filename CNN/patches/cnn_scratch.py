@@ -80,3 +80,68 @@ def report(y_true, y_pred):
     print("IoU:", ", ".join(f"{n} {v:.4f}" for n, v in zip(CLASS_NAMES, iou)), f"mean {iou.mean():.4f}")
     print(f"Macro F1: {f1_score(y_true, y_pred, labels = labels, average = 'macro', zero_division = 0):.4f}")
 
+
+#creates two graphs and saves as an image at out_path
+def save_curves(history, out_path):
+    fig, ax = plt.subplots(1, 2, figsize = (10, 3.5))
+    ax[0].plot(history.history["loss"], label = "train");
+    ax[0].plot(history.history["val_loss"], label = "val")
+    ax[0].set_title("loss"); ax[0].set_xlabel("epoch"); ax[0].legend()
+    ax[1].plot(history.history["accuracy"], label = "train");
+    ax[1].plot(history.history["val_accuracy"], label="val")
+    ax[1].set_title("accuracy"); ax[1].set_xlabel("epoch"); ax[1].legend()
+    plt.tight_layout(); plt.savefig(out_path, dpi = 120)
+    print(f"Saved {out_path}")
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--patch", type = int, defuault = 32, help = "patch size; reads CNN/patches_<patch>")
+    parser.add_argument("--epochs", type = int, default = 40)
+    parser.add_argument("--batch", type = int, default = 64)
+    parser.add_argument("--split", choices = ["val", "test"], default="val")
+    parser.add_argument("--no-augment", action = "store_value")
+    parser.add_argument("--seed", type = int, default = 42)
+    args = parser.parse_args()
+
+    keras.utils.set_random_seed(args.seed)
+    patches_dir = os.path.join(HERE, f"patches_{args.patch}")
+    tag = f"cnn_scratch_p{args.patch}" + ("_noaug" if args.no_augment else "")
+
+    if args.split == "test":
+        print("NOTE: the test split is for ONE final run. Don't tune on it. \n")
+
+    Xtr, ytr, *_ = load_split(patches_dir, "train")
+    Xva, yva, *_ = load_split(patches_dir, "val")
+    print(f"train {Xtr.shape}, val {Xva.shape}, patch {args.patch}")
+
+    model = build_model(args.patch)
+    model.summary()
+
+    history = model.fit(
+        make_ds(Xtr, ytr, args.batch, train = True, augment_on= not args.no_augment, seed = args.seed),
+        validation_data = make_ds(Xva, yva, args.batch),
+        epochs = args.epochs,
+        callbacks = [keras.callbacks.EarlyStopping(monitor="val_loss", patience= 6, restore_best_weights = True)],
+          verbose = 2
+    )
+    save_curves(history, os.path.join(HERE, f"{tag}_curves.png"))
+    model.save(os.path.join(HERE, f"{tag}.keras"))
+
+    #evaluate the chosen split
+
+    X, y, image_id, row, col = load_split(patches_dir, args.split)
+    prob = model.predict(make_ds(X, y, args.batch), verbose = 0).ravel()
+    pred = (prob > 0.5).astype(int)
+    print(f"\n===== {args.split} =====")
+    report(y, pred)
+
+    #prediction in format for jons evaluation: 1 = weed, 2 = crop
+
+    os.makedirs(os.path.join(HERE, "predictions"), exist_ok=True)
+    out = os.path.join(HERE, "predicitions", f"{tag}_{args.split}.npz")
+    np.savez(out, image_id = image_id, row = row, col = col, pred = pred + 1, prob = prob)
+    print(f"Saved predictions: {out}")
+
+
+if __name__ == "__main__":
+    main()
