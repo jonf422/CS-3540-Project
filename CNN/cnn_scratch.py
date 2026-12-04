@@ -56,13 +56,13 @@ def build_model(patch):
         layers.Conv2D(32, 3, padding = "same", activation = "relu"),
         layers.MaxPooling2D(),
         layers.Conv2D(64, 3, padding = "same", activation = "relu"),
-        layers.MaxPooling2D()
-        layers.GlobalAveragePooling2D()
-        layers.Dense(32, activation = "relu")
-        layers.Dropout(0.3)
+        layers.MaxPooling2D(),
+        layers.GlobalAveragePooling2D(),
+        layers.Dense(32, activation = "relu"),
+        layers.Dropout(0.3),
         layers.Dense(1, activation = "sigmoid") # probability of a crop
     ])
-    model.compile(optimer = keras.optimizers.Adam(1e-3),
+    model.compile(optimizer = keras.optimizers.Adam(1e-3),
                   loss = "binary_crossentropy", metrics = ["accuracy"])
     return model
 
@@ -95,11 +95,11 @@ def save_curves(history, out_path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--patch", type = int, defuault = 32, help = "patch size; reads CNN/patches_<patch>")
+    parser.add_argument("--patch", type = int, default = 32, help = "patch size; reads CNN/patches_<patch>")
     parser.add_argument("--epochs", type = int, default = 40)
     parser.add_argument("--batch", type = int, default = 64)
     parser.add_argument("--split", choices = ["val", "test"], default="val")
-    parser.add_argument("--no-augment", action = "store_value")
+    parser.add_argument("--no-augment", action = "store_true")
     parser.add_argument("--seed", type = int, default = 42)
     args = parser.parse_args()
 
@@ -138,7 +138,7 @@ def main():
     #prediction in format for jons evaluation: 1 = weed, 2 = crop
 
     os.makedirs(os.path.join(HERE, "predictions"), exist_ok=True)
-    out = os.path.join(HERE, "predicitions", f"{tag}_{args.split}.npz")
+    out = os.path.join(HERE, "predictions", f"{tag}_{args.split}.npz")
     np.savez(out, image_id = image_id, row = row, col = col, pred = pred + 1, prob = prob)
     print(f"Saved predictions: {out}")
 
