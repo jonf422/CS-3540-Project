@@ -27,5 +27,13 @@ def load_split(patches_dir, split):
 def to_float(x, y):
     return tf.cast(x, tf.float32)  / 255.0, y
 
+#randomly changes image patch to give CNN more variety during training
+def augment(x, y):
+    x = tf.image.random_flip_left_right(x)
+    x = tf.image.random_flip_up_down(x)
+    x = tf.image.rot90(x, k=tf.random.uniform([], 0, 4, dtype=tf.int32))
+    x = tf.image.random_brightness(x, 0.1)
+    return tf.clip_by_value(x, 0.0, 1.0), y
+
 
 
