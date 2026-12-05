@@ -1,4 +1,6 @@
-#take the annotation images classify them green as a 1, then red as a 2, and then black as a 0.
+#takes the annotation images and classify them as:
+# green as a 1, red as a 2, and then black as a 0.
+#creates files of numpy arrays that determines each pixel as one of these classifications.
 from PIL import Image
 import numpy as np
 import os

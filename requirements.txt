@@ -2,3 +2,7 @@ numpy
 cv2
 os
 pillow
+tensorflow
+scikit-learn
+numpy
+matplotlib
