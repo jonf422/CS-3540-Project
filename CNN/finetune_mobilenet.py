@@ -64,3 +64,7 @@ def build_model(patch, size):
     #probability of crop
     outputs = layers.Dense(1, activation="sigmoid")(x)
     return keras.Model(inputs, outputs), base
+
+#compiles model given the model and learning rate
+def compile_model(model, lr):
+    model.compile(optimizer = keras.optimizers.Adam(lr), loss = "binary_crossentropy", metrics = ["accuracy"])
