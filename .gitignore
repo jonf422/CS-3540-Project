@@ -1,2 +1,12 @@
+# Python
 __pycache__/
+*.pyc
+venv/
+.venv/
+
+# Editor / OS
 .vscode/
+.DS_Store
+
+# Generated data
+CNN/patches/*.npz
