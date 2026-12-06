@@ -28,3 +28,12 @@ def load_split(patches_dir, split):
     d = np.load(os.path.join(patches_dir, f"{split}.npz"))
     return d["X"], d["y"], d["image_id"], d["row"], d["col"]
 
+#randomly changes image patch to give CNN more variety during training
+def augment(x, y):
+    #training data only, pixel vals are still 0 - 255, model rescales itself.
+    x = tf.image.random_flip_left_right(x)
+    x = tf.image.random_flip_up_down(x)
+    x = tf.image.rot90(x, k = tf.random.uniform([], 0, 4, dtype = tf.int32))
+    x = tf.image.random_brightness(x, 25)
+    return tf.clip_by_value(x, 0.0, 255.0), y
+
