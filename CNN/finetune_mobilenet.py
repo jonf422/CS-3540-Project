@@ -155,4 +155,26 @@ def main():
     h1 = model.fit(train_ds, validation_data = val_ds, epochs = args.head_epochs, callbacks = [stop()], verbose = 2)
     evaluate_and_save(model, patches_dir, args.split, args.batch, tag + "_frozen", "frozen base")
 
-    
+    # Stage 2: unfreeze top layers, low learning rate
+    base.trainable = True
+    for layer in base.layers[:-args.unfreeze]:
+        layers.trainable = False
+    #keeps BatchNorm statistics fixed
+    for layer in base.layers:
+        if isinstance(layer, layers.BatchNormalization):
+            layer.trainable = False
+
+    #must recompile after changing trainable
+    compile_model(model, 1e-5)
+    tr, tot = count_params(model)
+    print(f"\nStage 2 (fine-tune top {args.unfreeze} layers): {tr:,} trainable of {tot:,} total parameters")
+    h2 = model.fit(train_ds, validation_data = val_ds, epochs = args.fit_epochs, callbacks = [stop()], verbose = 2)
+    evaluate_and_save(model, patches_dir, args.split, args.batch, tag + "_finetuned", "fine-tuned")
+
+    print(f"\nTotal training time: {(time.time() - t0) / 60:.1f} minutes")
+    save_curves([h1, h2], len(h1.history["loss"]), os.path.join(HERE, f"{tag}_curves.png"))
+    model.save(os.path.join(HERE, f"{tag}.keras"))
+
+
+if __name__ == "__main__":
+    main()
