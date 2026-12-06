@@ -108,3 +108,10 @@ def save_curves(histories, switch_epoch, out_path):
     ax.set_xlabel("epoch"); ax.set_title("loss"); ax.legend()
     plt.tight_layout(); plt.savefig(out_path, dpi=120)]
     print(f"Saved {out_path}")
+
+#counts how many parameters the model has
+#returns trainable: the amount of weights that are unfrozen. and the total
+def count_params(model):
+    trainable = int(sum(np.prod(w.shape) for w in model.trainable_weights))
+    total = int(model.count_params())
+    return trainable, total
