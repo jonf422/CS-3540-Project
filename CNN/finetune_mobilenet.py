@@ -96,3 +96,15 @@ def evaluate_and_save(model, patches_dir, split, batch, tag, title):
     #shared format for Jon's evaluation: 1 = weed, 2 = crop
     np.savez(out, image_id = image_id, row = row, col = col, pred = pred + 1, prob = prob)
     print(f"Saved predictions: {out}")
+
+
+#creates two graphs and saves as an image at out_path
+def save_curves(histories, switch_epoch, out_path):
+    loss = sum((h.history["loss"] for h in histories), [])
+    val_loss = sum((h.history["val_loss"] for h in histories), [])
+    fig, ax = plt.subplots(figsize = (6, 3.5))
+    ax.plot(loss, label = "train"); ax.plot(val_loss, label = "val")
+    ax.axvline(switch_epoch, color = "gray", linestyle = "--", label = "start fine-tuning")
+    ax.set_xlabel("epoch"); ax.set_title("loss"); ax.legend()
+    plt.tight_layout(); plt.savefig(out_path, dpi=120)]
+    print(f"Saved {out_path}")
