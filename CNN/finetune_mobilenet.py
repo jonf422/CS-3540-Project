@@ -47,3 +47,20 @@ def make_ds(X, y, batch, train = False, augment_on = True, seed = 42)
         ds = ds.map(augment, num_parallel_calls = tf.data.AUTOTUNE)
     return ds.batch(batch).prefetch(tf.data.AUTOTUNE)
 
+#builds the crop vs weed model using pretrained MobileNetV2 with a new classification head
+#returns the full model and the MobileNet V2 base so the base can be unfrozen later for fune-tuning
+def build_model(patch, size):
+    base = keras.applications.MobileNetV2(input_shape = (size, size, 3), include_top = False, weights = "imagenet")
+    base.trainable = False
+
+    inputs = keras.Input(shape = (patch, patch, 3))
+    #patches are small, network wants bigger input
+    x = layers.Resizing(size, size)(inputs) 
+    #MobileNetV2's expected scaling: [-1, 1]
+    x = layers.Rescaling(1.0 / 127.5, offset = -1.0)(x)
+    #keeps BatchNorm in inference mode
+    x = layers.GlobalAveragePooling2D()(x)
+    x = layers.Dropout(0.3)(x)
+    #probability of crop
+    outputs = layers.Dense(1, activation="sigmoid")(x)
+    return keras.Model(inputs, outputs), base
