@@ -82,3 +82,17 @@ def report(y_true, y_pred):
     iou = jaccard_score(y_true, y_pred, labels = labels, average = None, zero_division = 0)
     print("IoU:", ", ".join(f"{n} {v:.4f}" for n, v in zip(CLASS_NAMES, iou)), f"mean {iou.mean():.4f}")
     print(f"Macro F1: {f1_score(y_true, y_pred, labels = labels, average = 'macro', zero_division = 0):.4f}")
+
+
+#predicts on one split, prints evaluation report, and saves predicitions into a .npz file
+def evaluate_and_save(model, patches_dir, split, batch, tag, title):
+    X, y, image_id, row, col = load_split(patches_dir, split)
+    prob = model.predict(make_ds(X, y, batch), verbose = 0).ravel()
+    pred = (prob > 0.5).astype(int)
+    print(f"\n===== {title} ({split}) =====")
+    report(y, pred)
+    os.makedirs(os.path.join(HERE, "predictions"), exist_ok = True)
+    out = os.path.join(HERE, "predictions", f"{tag}_{split}.npz")
+    #shared format for Jon's evaluation: 1 = weed, 2 = crop
+    np.savez(out, image_id = image_id, row = row, col = col, pred = pred + 1, prob = prob)
+    print(f"Saved predictions: {out}")
