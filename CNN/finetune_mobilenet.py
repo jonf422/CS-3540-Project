@@ -37,3 +37,13 @@ def augment(x, y):
     x = tf.image.random_brightness(x, 25)
     return tf.clip_by_value(x, 0.0, 255.0), y
 
+#returns DS with (image, label) pairs and applies helper functions.
+def make_ds(X, y, batch, train = False, augment_on = True, seed = 42)
+    ds = tf.data.Dataset.from_tensor_slices((X, y.astype("float32")))
+    if train:
+        ds = ds.shuffle(min(len(X), 10000), seed = seed)
+    ds = ds.map(lambda x, y: (tf.cast(x, tf.float32), y), num_parallel_calls = tf.data.AUTOTUNE)
+    if train and augment_on:
+        ds = ds.map(augment, num_parallel_calls = tf.data.AUTOTUNE)
+    return ds.batch(batch).prefetch(tf.data.AUTOTUNE)
+
