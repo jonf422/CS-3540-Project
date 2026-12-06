@@ -147,4 +147,12 @@ def main():
     model, base = build_model(args.patch, args.size)
     t0 = time.time()
 
+    # Stage 1: frozen base, train the head only.
+
+    compile_model(model, 1e-3)
+    tr, tot = count_params(model)
+    print(f"\nStage 1 (frozen base): {tr:,} trainable of {tot:,} total parameters")
+    h1 = model.fit(train_ds, validation_data = val_ds, epochs = args.head_epochs, callbacks = [stop()], verbose = 2)
+    evaluate_and_save(model, patches_dir, args.split, args.batch, tag + "_frozen", "frozen base")
+
     
