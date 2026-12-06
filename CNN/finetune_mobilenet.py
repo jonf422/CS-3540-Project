@@ -115,3 +115,36 @@ def count_params(model):
     trainable = int(sum(np.prod(w.shape) for w in model.trainable_weights))
     total = int(model.count_params())
     return trainable, total
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--patch", type = int, default = 64, help = "patch size; reads CNN/patches_<patch>")
+    parser.add_argument("--size", type = int, default = 96, help = "patches are resized to this before MobileNet (96, 128, 160, 192, 224 suit ImageNet weights)")
+    parser.add_argument("--head-epochs", type = int, default = 15)
+    parser.add_argument("--ft-epochs", type = int, default = 20)
+    parser.add_argument("--unfreeze", type = int, default = 30, help = "how many top laters of the base to fine-tune")
+    parser.add_argument("--batch", type = int, default = 64)
+    parser.add_argument("--split", choices = ["val", "test"], default = "val")
+    parser.add_argument("--no-augment", action = "store_true")
+    parser.add_argument("--seed", type = int, default = 42)
+    args = parser.parse_args()
+
+    keras.utils.set_random_seed(args.seed)
+    patches_dir = os.path.join(HERE, f"patches_{args.patch}")
+    tag = f"mobilenetv2_p{args.patch}_s{args.size}"
+
+    if args.split == "test":
+        print("NOTE: the test split is for ONE final run. DO NOT tune on it.\n")
+
+    Xtr, ytr, *_ = load_split(patches_dir, "train")
+    Xva, yva, *_ = load_split(patches_dir, "val")
+    print(f"train {Xtr.shape}, val {Xva.shape}")
+
+    train_ds = make_ds(Xtr, ytr, args.batch, train = True, augment_on = not args.no_augment, seed = args.seed)
+    val_ds = make_ds(Xva, yva, args.batch)
+    stop = lambda: keras.callbacks.EarlyStopping(monitory = "val_loss", patience = 5, restore_best_weights = True)
+
+    model, base = build_model(args.patch, args.size)
+    t0 = time.time()
+
+    
