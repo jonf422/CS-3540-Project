@@ -38,7 +38,7 @@ def augment(x, y):
     return tf.clip_by_value(x, 0.0, 255.0), y
 
 #returns DS with (image, label) pairs and applies helper functions.
-def make_ds(X, y, batch, train = False, augment_on = True, seed = 42)
+def make_ds(X, y, batch, train = False, augment_on = True, seed = 42):
     ds = tf.data.Dataset.from_tensor_slices((X, y.astype("float32")))
     if train:
         ds = ds.shuffle(min(len(X), 10000), seed = seed)
@@ -59,6 +59,7 @@ def build_model(patch, size):
     #MobileNetV2's expected scaling: [-1, 1]
     x = layers.Rescaling(1.0 / 127.5, offset = -1.0)(x)
     #keeps BatchNorm in inference mode
+    x = base(x, training = False)
     x = layers.GlobalAveragePooling2D()(x)
     x = layers.Dropout(0.3)(x)
     #probability of crop
@@ -106,7 +107,7 @@ def save_curves(histories, switch_epoch, out_path):
     ax.plot(loss, label = "train"); ax.plot(val_loss, label = "val")
     ax.axvline(switch_epoch, color = "gray", linestyle = "--", label = "start fine-tuning")
     ax.set_xlabel("epoch"); ax.set_title("loss"); ax.legend()
-    plt.tight_layout(); plt.savefig(out_path, dpi=120)]
+    plt.tight_layout(); plt.savefig(out_path, dpi=120)
     print(f"Saved {out_path}")
 
 #counts how many parameters the model has
@@ -116,6 +117,8 @@ def count_params(model):
     total = int(model.count_params())
     return trainable, total
 
+#runs whole pipeline from command line settings
+#loads the patches, trains new head on the frozen MobileNetv2 and prints / saves predictions after each stage
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--patch", type = int, default = 64, help = "patch size; reads CNN/patches_<patch>")
@@ -142,7 +145,7 @@ def main():
 
     train_ds = make_ds(Xtr, ytr, args.batch, train = True, augment_on = not args.no_augment, seed = args.seed)
     val_ds = make_ds(Xva, yva, args.batch)
-    stop = lambda: keras.callbacks.EarlyStopping(monitory = "val_loss", patience = 5, restore_best_weights = True)
+    stop = lambda: keras.callbacks.EarlyStopping(monitor = "val_loss", patience = 5, restore_best_weights = True)
 
     model, base = build_model(args.patch, args.size)
     t0 = time.time()
@@ -158,7 +161,7 @@ def main():
     # Stage 2: unfreeze top layers, low learning rate
     base.trainable = True
     for layer in base.layers[:-args.unfreeze]:
-        layers.trainable = False
+        layer.trainable = False
     #keeps BatchNorm statistics fixed
     for layer in base.layers:
         if isinstance(layer, layers.BatchNormalization):
@@ -168,7 +171,7 @@ def main():
     compile_model(model, 1e-5)
     tr, tot = count_params(model)
     print(f"\nStage 2 (fine-tune top {args.unfreeze} layers): {tr:,} trainable of {tot:,} total parameters")
-    h2 = model.fit(train_ds, validation_data = val_ds, epochs = args.fit_epochs, callbacks = [stop()], verbose = 2)
+    h2 = model.fit(train_ds, validation_data = val_ds, epochs = args.ft_epochs, callbacks = [stop()], verbose = 2)
     evaluate_and_save(model, patches_dir, args.split, args.batch, tag + "_finetuned", "fine-tuned")
 
     print(f"\nTotal training time: {(time.time() - t0) / 60:.1f} minutes")
