@@ -22,3 +22,9 @@ from sklearn.metrics import classification_report, confusion_matrix, jaccard_sco
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLASS_NAMES = ["weed", "crop"]
+
+#loads one ds split from a npz file
+def load_split(patches_dir, split):
+    d = np.load(os.path.join(patches_dir, f"{split}.npz"))
+    return d["X"], d["y"], d["image_id"], d["row"], d["col"]
+
