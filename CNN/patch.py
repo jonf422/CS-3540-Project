@@ -97,11 +97,14 @@ def save_preview(data, n=8):
     print(f"Saved {out} <- LOOK AT THIS: do the 'crop' patches look like carrots?")
 
 def main():
+    global OUT_DIR
     parser = argparse.ArgumentParser()
     parser.add_argument("--patch", type = int, default = 32, help = "patch size in pixels")
     parser.add_argument("--train-per-image", type = int, default = 500)
     parser.add_argument("--eval-per-image", type = int, default = 1000)
     args = parser.parse_args()
+
+    OUT_DIR = os.path.join(HERE, f"patches_{args.patch}")
 
     #train: class-balanced so the CNN sees plenty of carrots
     # val/ test: natural class mix, so scores reflect the real data.
