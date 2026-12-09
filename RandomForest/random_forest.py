@@ -1,9 +1,15 @@
 import os
 import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.inspection import permutation_importance
-from sklearn.metrics import classification_report, confusion_matrix, jaccard_score, f1_score
+from sklearn.metrics import (classification_report, confusion_matrix, jaccard_score, f1_score,
+                             accuracy_score, balanced_accuracy_score, matthews_corrcoef,
+                             cohen_kappa_score, roc_auc_score, average_precision_score,
+                             roc_curve, precision_recall_curve, ConfusionMatrixDisplay)
 
 from rf_data import build_table, CLASS_NAMES, ROOT
 from rf_features import extract_features
@@ -19,18 +25,77 @@ def load_split(split):
 
 
 # pulled from CNN's report functions
-def report(y_true, y_pred):
+# prints the metrics and saves the confusion matrix and ROC / precision-recall graphs
+# prob is the predicted probability of crop
+def report(y_true, y_pred, prob, out_prefix, title):
+
     labels = [0, 1]
-    print("\nConfusion matrix (rows = true, cols = predicted)")
-    print(f"            {CLASS_NAMES[0]:>6} {CLASS_NAMES[1]:>6}")
     cm = confusion_matrix(y_true, y_pred, labels = labels)
-    for name, row in zip(CLASS_NAMES, cm):
-        print(f" {name:6s}  {row[0]:6d} {row[1]:6d}")
+    tn, fp, fn, tp = cm.ravel()
+
+    print("\nConfusion matrix (rows = true, cols = predicted):")
+    print(f"        {CLASS_NAMES[0]:>8} {CLASS_NAMES[1]:>8}")
+
+    for name, r in zip(CLASS_NAMES, cm):
+
+        print(f"{name:6s}  {r[0]:8d} {r[1]:8d}")
+
     print()
-    print(classification_report(y_true, y_pred, labels = labels, target_names=CLASS_NAMES, digits = 4, zero_division = 0))
+    print(classification_report(y_true, y_pred, labels = labels, target_names = CLASS_NAMES, digits = 4, zero_division = 0))
+
     iou = jaccard_score(y_true, y_pred, labels = labels, average = None, zero_division = 0)
-    print("IoU:", ", ".join(f"{n} {v:.4f}" for n, v in zip(CLASS_NAMES, iou)), f"mean {iou.mean():.4f}")
-    print(f"Macro F1: {f1_score(y_true, y_pred, labels = labels, average = 'macro', zero_division = 0):.4f}")
+    metrics = {
+        "accuracy": accuracy_score(y_true, y_pred),
+        "balanced accuracy": balanced_accuracy_score(y_true, y_pred),
+        "macro F1": f1_score(y_true, y_pred, labels = labels, average = "macro", zero_division = 0),
+        "IoU weed": iou[0],
+        "IoU crop": iou[1],
+        "mean IoU": iou.mean(),
+        "sensitivity (crop recall)": tp / (tp + fn) if tp + fn else 0.0,
+        "specificity (weed recall)": tn / (tn + fp) if tn + fp else 0.0,
+        "MCC": matthews_corrcoef(y_true, y_pred),
+        "Cohen kappa": cohen_kappa_score(y_true, y_pred),
+        "ROC AUC": roc_auc_score(y_true, prob),
+        "average precision (PR AUC)": average_precision_score(y_true, prob),
+    }
+    width = max(len(k) for k in metrics)
+
+    for k, v in metrics.items():
+
+        print(f"{k:<{width}}  {v:.4f}")
+
+    # confusion matrix graph with counts and row normalized
+    fig, ax = plt.subplots(1, 2, figsize = (10, 4))
+    ConfusionMatrixDisplay(cm, display_labels = CLASS_NAMES).plot(ax = ax[0], cmap = "Blues", values_format = "d", colorbar = False)
+    ax[0].set_title("counts")
+    ConfusionMatrixDisplay(cm / cm.sum(axis = 1, keepdims = True), display_labels = CLASS_NAMES).plot(
+        ax = ax[1], cmap = "Blues", values_format = ".2f", colorbar = False)
+    ax[1].set_title("row normalized")
+    fig.suptitle(f"{title} confusion matrix")
+    plt.tight_layout()
+    path = f"{out_prefix}_confusion.png"
+    plt.savefig(path, dpi = 120); plt.close(fig)
+    print(f"Saved {path}")
+
+    # roc and precision-recall graphs (crop is the positive class)
+    fig, ax = plt.subplots(1, 2, figsize = (10, 4))
+    fpr, tpr, _ = roc_curve(y_true, prob)
+    ax[0].plot(fpr, tpr, label = f"AUC {metrics['ROC AUC']:.3f}")
+    ax[0].plot([0, 1], [0, 1], "k--", lw = 0.8)
+    ax[0].set_xlabel("false positive rate"); ax[0].set_ylabel("true positive rate")
+    ax[0].set_title("ROC"); ax[0].legend()
+    precision, recall, _ = precision_recall_curve(y_true, prob)
+    ax[1].plot(recall, precision, label = f"AP {metrics['average precision (PR AUC)']:.3f}")
+    ax[1].axhline(np.mean(y_true), color = "k", ls = "--", lw = 0.8)
+    ax[1].set_xlabel("recall"); ax[1].set_ylabel("precision")
+    ax[1].set_title("precision-recall (crop)"); ax[1].legend()
+    fig.suptitle(title)
+    plt.tight_layout()
+    path = f"{out_prefix}_roc_pr.png"
+    plt.savefig(path, dpi = 120); plt.close(fig)
+    print(f"Saved {path}")
+
+    return metrics
 
 
 # trains the decision tree
@@ -98,13 +163,14 @@ if __name__ == "__main__":
 
     print()
     print(f"Decision Tree Test Set Report:")
-    report(y, tree.predict(X))
+    tree_prob = tree.predict_proba(X)[:, 1]
+    report(y, (tree_prob > 0.5).astype(int), tree_prob, os.path.join(ROOT, "RandomForest", "decision_tree_test"), "decision tree (test)")
 
     print()
     print(f"Random Forect Test Set Report:")
     prob = rf.predict_proba(X)[:, 1]
     pred = (prob > 0.5).astype(int)
-    report(y, pred)
+    report(y, pred, prob, os.path.join(ROOT, "RandomForest", "random_forest_test"), "random forest (test)")
 
     # save predictions
     out = os.path.join(ROOT, "RandomForest",  f"random_forest_test.npz")
