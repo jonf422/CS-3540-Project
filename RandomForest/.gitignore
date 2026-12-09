@@ -1,0 +1,3 @@
+# cached feature tables built by rf_data.py (large, rebuilt automatically)
+cache/
+__pycache__/
