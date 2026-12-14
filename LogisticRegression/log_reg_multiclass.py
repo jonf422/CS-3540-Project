@@ -1,4 +1,5 @@
 import os
+import sys
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -10,9 +11,12 @@ from sklearn.metrics import accuracy_score, confusion_matrix, classification_rep
 from scipy.special import expit
 
 from PIL import Image
+#pixel_annotations.py lives in the project root, shared with the other models
+HERE = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(HERE)
+sys.path.insert(0, BASE_DIR)
 from pixel_annotations import png_to_labels
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ANNOTATIONS_DIR = os.path.join(BASE_DIR, "data", "annotations")
 IMAGES_DIR = os.path.join(BASE_DIR, "data", "images")
 

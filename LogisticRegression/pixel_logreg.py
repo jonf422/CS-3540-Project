@@ -1,6 +1,7 @@
 #shared code for the per pixel logistic regression scripts (log_reg_binary.py, log_reg_multiclass.py).
 #each pixel is classified from its rgb color alone.
 import os
+import sys
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -12,9 +13,12 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (classification_report, confusion_matrix, f1_score,
                              jaccard_score, ConfusionMatrixDisplay)
 
+#pixel_annotations.py lives in the project root, shared with the other models
+HERE = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(HERE)
+sys.path.insert(0, BASE_DIR)
 from pixel_annotations import png_to_labels
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 
 #################### LOADING DATA ##################################
